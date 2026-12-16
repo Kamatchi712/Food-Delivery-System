@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – My Orders</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="user-dashboard.html" class="nav-link">Restaurants</a>
+      <a href="user-orders.html" class="nav-link active">My Orders</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;margin-left:auto">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>📦 Your Orders</h1>
+    <p>Track your food delivery</p>
+  </div>
+</div>
+
+<div class="section">
+  <div id="orders-container">
+    <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading orders...</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('user');
+if (session) document.getElementById('nav-name').textContent = '👤 ' + session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+async function loadOrders() {
+  try {
+    const orders = await apiFetch(`/users/${session.id}/orders`);
+    const container = document.getElementById('orders-container');
+    if (!orders.length) {
+      container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:60px">No orders yet</p>';
+      return;
+    }
+    container.innerHTML = orders.map(o => {
+      let items = '';
+      try { items = o.items ? JSON.parse(o.items) : []; } catch (_) { items = o.items || ''; }
+      const itemHtml = Array.isArray(items)
+        ? `<tr><td><strong>Items</strong></td><td>${items.map(i => `${i.name} x${i.qty}`).join(', ')}</td></tr>`
+        : `<tr><td><strong>Items</strong></td><td>${items}</td></tr>`;
+      const reviewHtml = o.review_id
+        ? `<tr><td><strong>Your Rating</strong></td><td>${renderStars(o.rating)} (${o.rating}/5)</td></tr>
+           <tr><td><strong>Your Review</strong></td><td>${o.review_text || 'No additional comments'}</td></tr>`
+        : o.status === 'Delivered'
+          ? `<tr><td><strong>Review</strong></td><td><button class="btn-sm" onclick="openReviewModal(${o.order_id})">Leave a review</button></td></tr>`
+          : '';
+      return `
+      <div class="table-card">
+        <div class="table-card-head">
+          <div>
+            <h3>Order #${o.order_id}</h3>
+            <p style="color:var(--muted);font-size:.85rem">₹${o.total_price} • ${badge(o.status)}</p>
+          </div>
+        </div>
+        <table class="tbl">
+          <tr><td><strong>Date</strong></td><td>${new Date(o.created_at).toLocaleDateString()}</td></tr>
+          <tr><td><strong>Status</strong></td><td>${badge(o.status)}</td></tr>
+          <tr><td><strong>Total</strong></td><td>₹${o.total_price}</td></tr>
+          ${itemHtml}
+          <tr><td><strong>Restaurant</strong></td><td>${o.restaurant_name}</td></tr>
+          <tr><td><strong>Delivery Boy</strong></td><td>${o.delivery_boy || 'Not assigned yet'}</td></tr>
+          ${reviewHtml}
+        </table>
+      </div>
+    `;
+    }).join('');
+  } catch(e) { toast(e.message,'err'); }
+}
+
+function renderStars(rating) {
+  if (!rating) return 'No rating';
+  return '★'.repeat(rating) + '☆'.repeat(5 - rating);
+}
+
+function openReviewModal(orderId) {
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.innerHTML = `
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Review Order #${orderId}</h2>
+        <button class="modal-close" onclick="this.closest('.overlay').remove()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom:16px">
+          <label><strong>Rating</strong></label>
+          <select id="review-rating" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px">
+            <option value="5">5 - Excellent</option>
+            <option value="4">4 - Good</option>
+            <option value="3">3 - Okay</option>
+            <option value="2">2 - Needs improvement</option>
+            <option value="1">1 - Poor</option>
+          </select>
+        </div>
+        <div style="margin-bottom:16px">
+          <label><strong>Review</strong></label>
+          <textarea id="review-text" rows="4" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px" placeholder="Share your experience..."></textarea>
+        </div>
+        <button class="btn" style="width:100%" onclick="submitReview(${orderId}, this.closest('.overlay'))">Submit Review</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+async function submitReview(orderId, overlay) {
+  const rating = parseInt(document.getElementById('review-rating').value, 10);
+  const review_text = document.getElementById('review-text').value.trim();
+  try {
+    await apiFetch(`/orders/${orderId}/review`, 'POST', { user_id: session.id, rating, review_text });
+    toast('Review submitted successfully');
+    overlay.remove();
+    loadOrders();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+loadOrders();
+
+// ── REAL-TIME UPDATES ──────────────────────────────────────────
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('order_update', (e) => {
+  const data = JSON.parse(e.data);
+  // Refresh orders if this user placed an order or if it's a general update
+  if (data.user_id == session.id || !data.user_id) {
+    loadOrders();
+  }
+});

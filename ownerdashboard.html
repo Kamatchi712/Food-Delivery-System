@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Owner Dashboard</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="ownerdashboard.html" class="nav-link active">Dashboard</a>
+      <a href="ownermenu.html" class="nav-link">Manage Menu</a>
+    </div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>🏪 Restaurant Dashboard</h1>
+    <p id="rest-name-sub">Loading restaurant info...</p>
+  </div>
+</div>
+
+<section class="section">
+  <div class="dash-grid" id="owner-stats"></div>
+
+  <!-- MENU PREVIEW SECTION -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px">
+    <div class="table-card">
+      <div class="table-card-head">
+        <h2>🍽️ Current Menu</h2>
+        <a href="ownermenu.html" class="btn-sm" style="background:var(--blue);color:white;text-decoration:none">Manage Menu</a>
+      </div>
+      <div id="menu-preview" style="padding:0 22px">
+        <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading menu...</div>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="table-card-head">
+        <h2>➕ Quick Add Item</h2>
+      </div>
+      <div style="padding:22px">
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin-bottom:16px">
+          <div>
+            <label style="font-size:.8rem;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">Item Name</label>
+            <input class="inp" id="quick-item-name" placeholder="e.g. Chicken Biryani"/>
+          </div>
+          <div>
+            <label style="font-size:.8rem;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">Price (₹)</label>
+            <input class="inp" type="number" id="quick-item-price" placeholder="250" min="1"/>
+          </div>
+          <button class="btn-submit" style="margin:0;padding:10px 16px;width:auto;font-size:0.9rem" onclick="quickAddItem()">Add</button>
+        </div>
+        <p style="font-size:0.8rem;color:var(--muted);margin:0">Or go to <a href="ownermenu.html" style="color:var(--blue)">Manage Menu</a> for full menu management</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px">
+    <h2 style="font-family:var(--font-h);font-size:1.4rem;font-weight:800">📦 Incoming Orders</h2>
+    <div style="display:flex;gap:10px;flex-wrap:wrap" id="status-filters">
+      <button class="chip active" onclick="filterStatus('',this)">All</button>
+      <button class="chip" onclick="filterStatus('Preparing',this)">🔥 Preparing</button>
+      <button class="chip" onclick="filterStatus('On the way',this)">🛵 On the way</button>
+      <button class="chip" onclick="filterStatus('Delivered',this)">✅ Delivered</button>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Order #</th><th>Customer</th><th>Delivery Boy</th><th>Amount</th><th>Status</th><th>Update</th></tr></thead>
+        <tbody id="orders-body"><tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted)"><i class="fas fa-circle-notch fa-spin"></i></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('owner');
+if(session) document.getElementById('nav-name').textContent='🏪 '+session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+let allOrders=[];
+
+async function init(){
+  try{
+    const [rest, orders, menu] = await Promise.all([
+      apiFetch(`/restaurants/${session.id}`),
+      apiFetch(`/orders/restaurant/${session.id}`),
+      apiFetch(`/restaurants/${session.id}/menu`)
+    ]);
+    document.getElementById('rest-name-sub').textContent = rest.name + ' · ' + rest.city;
+    allOrders = orders;
+
+    const done    = orders.filter(o=>o.status==='Delivered').length;
+    const onway   = orders.filter(o=>o.status==='On the way').length;
+    const prep    = orders.filter(o=>o.status==='Preparing').length;
+    const revenue = orders.filter(o=>o.status==='Delivered').reduce((a,o)=>a+Number(o.total_amount),0);
+
+    document.getElementById('owner-stats').innerHTML=`
+      <div class="dash-card"><div class="dash-icon">📦</div><div class="dash-val">${orders.length}</div><div class="dash-lbl">Total Orders</div></div>
+      <div class="dash-card"><div class="dash-icon">🔥</div><div class="dash-val">${prep}</div><div class="dash-lbl">Preparing</div></div>
+      <div class="dash-card"><div class="dash-icon">🛵</div><div class="dash-val">${onway}</div><div class="dash-lbl">On the Way</div></div>
+      <div class="dash-card"><div class="dash-icon">✅</div><div class="dash-val">${done}</div><div class="dash-lbl">Delivered</div></div>
+      <div class="dash-card"><div class="dash-icon">💰</div><div class="dash-val">₹${revenue.toLocaleString('en-IN')}</div><div class="dash-lbl">Revenue</div></div>
+    `;
+
+    renderMenuPreview(menu);
+    renderOrders(orders);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function renderOrders(list){
+  document.getElementById('orders-body').innerHTML = list.length
+    ? list.map(o=>`
+        <tr>
+          <td>
+            <div>#${o.order_id}</div>
+            <small style="color:var(--muted)">${new Date(o.created_at).toLocaleDateString()}</small>
+          </td>
+          <td>
+            <div>${o.customer_name}</div>
+            <small style="color:var(--muted)">${o.customer_email}</small>
+            <div style="margin-top:4px">
+              ${o.items ? (() => {
+                try {
+                  const items = JSON.parse(o.items);
+                  return Array.isArray(items) ? items.map(i => `${i.name} x${i.qty}`).join(', ') : o.items;
+                } catch(_) { return o.items || ''; }
+              })() : ''}
+            </div>
+          </td>
+          <td>
+            ${o.delivery_boy ? `
+              <div>${o.delivery_boy}</div>
+              <small style="color:var(--muted)">Assigned</small>
+            ` : `
+              <button class="btn-sm" style="padding:4px 8px;font-size:0.8rem;background:var(--blue);color:white;border:none;border-radius:4px;cursor:pointer" onclick="assignDelivery(${o.order_id})">Assign Delivery</button>
+            `}
+          </td>
+          <td><strong>₹${o.total_amount}</strong></td>
+          <td>${badge(o.status)}</td>
+          <td>
+            <select class="sel" onchange="changeStatus(${o.order_id},this.value)">
+              ${['Preparing','On the way','Delivered','Cancelled'].map(s=>`<option value="${s}" ${s===o.status?'selected':''}>${s}</option>`).join('')}
+            </select>
+          </td>
+        </tr>`).join('')
+    : '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--muted)">No orders yet</td></tr>';
+}
+
+async function assignDelivery(id) {
+  try {
+    const boys = await apiFetch('/delivery');
+    const availableBoys = boys.filter(b => b.status === 'available');
+
+    if (!availableBoys.length) {
+      return toast('No delivery boys available. Try again later.', 'err');
+    }
+
+    // Create a modal for delivery boy selection
+    const modal = document.createElement('div');
+    modal.className = 'overlay';
+    modal.style.display = 'flex';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    modal.innerHTML = `
+      <div class="modal" style="max-width:500px">
+        <div class="modal-head">
+          <h2>🚚 Assign Delivery Boy</h2>
+          <button class="modal-close" onclick="this.closest('.overlay').remove()">×</button>
+        </div>
+        <div class="modal-body">
+          <p style="margin-bottom:20px;color:var(--muted)">Select a delivery boy for Order #${id}:</p>
+          <div style="display:grid;gap:10px">
+            ${availableBoys.map(b => `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:12px;border:1px solid var(--border);border-radius:8px">
+                <div>
+                  <div style="font-weight:600">${b.name}</div>
+                  <div style="font-size:0.8rem;color:var(--muted)">${b.email}</div>
+                </div>
+                <button class="btn-sm" style="background:var(--blue)" onclick="confirmAssign(${id}, ${b.delivery_boy_id || b.delivery_id}, '${b.name}', this.closest('.overlay'))">
+                  Assign
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+  } catch(e) {
+    toast(e.message, 'err');
+  }
+}
+
+async function confirmAssign(orderId, deliveryId, deliveryName, modal) {
+  try {
+    await apiFetch(`/orders/${orderId}/assign`, {
+      method: 'PATCH',
+      body: JSON.stringify({ delivery_id: deliveryId })
+    });
+    toast(`Order assigned to ${deliveryName}!`, 'ok');
+    modal.remove();
+    init(); // Refresh orders
+  } catch(e) {
+    toast(e.message, 'err');
+  }
+}
+
+function filterStatus(s,el){
+  document.querySelectorAll('#status-filters .chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  renderOrders(s ? allOrders.filter(o=>o.status===s) : allOrders);
+}
+
+async function changeStatus(id,status){
+  try{
+    await apiFetch(`/orders/${id}/status`,{method:'PATCH',body:JSON.stringify({status})});
+    const o=allOrders.find(x=>x.order_id===id);
+    if(o) o.status=status;
+    toast('Status updated ✓','ok');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function renderMenuPreview(items){
+  const preview = items.slice(0, 5); // Show first 5 items
+  document.getElementById('menu-preview').innerHTML = preview.length
+    ? preview.map(it=>`
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)">
+          <div>
+            <div style="font-weight:600">${it.name}</div>
+            <div style="color:var(--orange);font-weight:700;font-size:0.9rem;margin-top:2px">₹${it.price}</div>
+          </div>
+        </div>`).join('') + (items.length > 5 ? `<p style="text-align:center;padding:10px 0;color:var(--muted);font-size:0.8rem">+${items.length-5} more items</p>` : '')
+    : '<p style="color:var(--muted);padding:20px 0;text-align:center">No menu items yet</p>';
+}
+
+async function quickAddItem(){
+  const name  = document.getElementById('quick-item-name').value.trim();
+  const price = document.getElementById('quick-item-price').value;
+  if(!name||!price) return toast('Please fill in both fields','err');
+  try{
+    await apiFetch('/menu',{method:'POST',body:JSON.stringify({restaurant_id:session.id,name,price})});
+    document.getElementById('quick-item-name').value='';
+    document.getElementById('quick-item-price').value='';
+    toast(name+' added to menu ✓','ok');
+    init(); // Refresh menu preview
+  }catch(e){ toast(e.message,'err'); }
+}
+
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('order_update', (e) => {
+  const data = JSON.parse(e.data);
+  // Re-fetch orders if the update is for this restaurant or in general just to be safe
+  // In a real app we might check if data.restaurant_id == session.id
+  if (!data.restaurant_id || data.restaurant_id == session.id || data.order_id) {
+    init();
+  }
+});
+
+init();
+</script>
+</body>
+</html>

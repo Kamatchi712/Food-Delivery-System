@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Delivery Dashboard</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<style>
+.del-card{background:#fff;border-radius:var(--r);padding:20px 22px;box-shadow:var(--shadow);margin-bottom:16px;border-left:4px solid var(--blue)}
+.del-card h3{font-family:var(--font-h);font-weight:800;margin-bottom:6px}
+.del-meta{color:var(--muted);font-size:.83rem;margin-bottom:12px;display:flex;gap:16px;flex-wrap:wrap}
+.del-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.active-indicator{display:flex;align-items:center;gap:6px;font-size:.82rem;font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.4);opacity:.7}}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
+      <div class="active-indicator">
+        <span class="dot"></span>
+        <span id="my-status">Available</span>
+      </div>
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>🛵 Delivery Dashboard</h1>
+    <p id="welcome-msg">Your assigned deliveries</p>
+  </div>
+</div>
+
+<section class="section">
+  <div class="dash-grid" id="del-stats"></div>
+
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px">
+    <h2 style="font-family:var(--font-h);font-size:1.4rem;font-weight:800">📋 My Deliveries</h2>
+    <div style="display:flex;gap:10px">
+      <button class="btn-outline" onclick="toggleMyStatus()">Toggle Availability</button>
+      <button class="btn-outline" onclick="init()"><i class="fas fa-rotate-right"></i> Refresh</button>
+    </div>
+  </div>
+
+  <div id="orders-list">
+    <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading deliveries...</div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('delivery');
+if(session){
+  document.getElementById('nav-name').textContent = '🛵 ' + session.name;
+  document.getElementById('welcome-msg').textContent = 'Welcome back, ' + session.name + '!';
+}
+function logout(){ clearSession(); location.href='../index.html'; }
+
+let myStatus = 'available';
+let myOrders = [];
+
+async function init(){
+  try{
+    myOrders = await apiFetch(`/orders/delivery/${session.id}`);
+    const active  = myOrders.filter(o=>o.status==='On the way').length;
+    const done    = myOrders.filter(o=>o.status==='Delivered').length;
+    const pending = myOrders.filter(o=>o.status==='Preparing').length;
+
+    document.getElementById('del-stats').innerHTML=`
+      <div class="dash-card"><div class="dash-icon">📦</div><div class="dash-val">${myOrders.length}</div><div class="dash-lbl">Total Assigned</div></div>
+      <div class="dash-card"><div class="dash-icon">🛵</div><div class="dash-val">${active}</div><div class="dash-lbl">On the Way</div></div>
+      <div class="dash-card"><div class="dash-icon">✅</div><div class="dash-val">${done}</div><div class="dash-lbl">Delivered</div></div>
+      <div class="dash-card"><div class="dash-icon">🔥</div><div class="dash-val">${pending}</div><div class="dash-lbl">Preparing</div></div>
+    `;
+    renderOrders(myOrders);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function renderOrders(list){
+  const el = document.getElementById('orders-list');
+  if(!list.length){
+    el.innerHTML='<div class="loading" style="color:var(--muted)"><i class="fas fa-inbox"></i>No deliveries assigned yet</div>';
+    return;
+  }
+  el.innerHTML = list.map(o=>`
+    <div class="del-card">
+      <h3>${o.restaurant_name}</h3>
+      <p style="margin-bottom:8px;font-size:0.9rem;color:var(--muted)"><strong>Items:</strong> ${o.items || 'N/A'}</p>
+      <div class="del-meta">
+        <span><i class="fas fa-user" style="color:var(--orange)"></i> ${o.customer_name}</span>
+        <span><i class="fas fa-map-pin" style="color:var(--orange)"></i> ${o.city}</span>
+        <span><i class="fas fa-receipt" style="color:var(--orange)"></i> Order #${o.order_id}</span>
+        <span><i class="fas fa-money-bill" style="color:var(--orange)"></i> ₹${o.total_amount}</span>
+      </div>
+      <div class="del-row">
+        <div>${badge(o.status)}</div>
+        <div style="display:flex;gap:8px">
+          ${o.status==='Preparing' ? `<button class="btn-sm btn-blue" onclick="markPickedUp(${o.order_id})">Mark Picked Up 🛵</button>` : ''}
+          ${o.status==='On the way' ? `<button class="btn-sm btn-green" onclick="markDelivered(${o.order_id})">Mark Delivered ✅</button>` : ''}
+          ${o.status==='Delivered'||o.status==='Cancelled' ? '<span style="color:var(--muted);font-size:.82rem">Completed</span>' : ''}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+async function markPickedUp(id){
+  try{
+    await apiFetch(`/orders/${id}/status`,{method:'PATCH',body:JSON.stringify({status:'On the way'})});
+    toast('Order picked up! 🛵','ok');
+    init();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function markDelivered(id){
+  try{
+    await apiFetch(`/orders/${id}/status`,{method:'PATCH',body:JSON.stringify({status:'Delivered'})});
+    toast('Order delivered! ✅','ok');
+    init();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function toggleMyStatus(){
+  const newStatus = myStatus==='available' ? 'busy' : 'available';
+  try{
+    await apiFetch(`/delivery/${session.id}/status`,{method:'PATCH',body:JSON.stringify({status:newStatus})});
+    myStatus = newStatus;
+    document.getElementById('my-status').textContent = newStatus.charAt(0).toUpperCase()+newStatus.slice(1);
+    toast('Status updated to '+newStatus,'ok');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('order_update', (e) => {
+  // Re-fetch orders to see if we were assigned a new order or if status changed
+  init();
+});
+
+init();
+</script>
+</body>
+</html>

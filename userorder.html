@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – My Orders</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<style>
+.order-card{background:#fff;border-radius:var(--r);padding:18px 22px;box-shadow:var(--shadow);margin-bottom:16px;display:flex;align-items:center;gap:18px;border-left:4px solid var(--orange);transition:.2s}
+.order-card:hover{transform:translateX(4px)}
+.order-icon{font-size:2.2rem}
+.order-info{flex:1}
+.order-info h3{font-family:var(--font-h);font-weight:800;font-size:1rem;margin-bottom:3px}
+.order-meta{color:var(--muted);font-size:.82rem}
+.order-amount{font-family:var(--font-h);font-size:1.15rem;font-weight:900;color:var(--orange)}
+.filter-row{display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap}
+.f-chip{padding:7px 17px;border-radius:50px;border:2px solid var(--border);background:#fff;font-weight:600;font-size:.82rem;transition:.2s}
+.f-chip:hover,.f-chip.active{background:var(--orange);color:#fff;border-color:var(--orange)}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="user-dashboard.html" class="nav-link">Restaurants</a>
+      <a href="user-orders.html" class="nav-link active">My Orders</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;margin-left:auto">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>📦 My Orders</h1>
+    <p>Track all your orders in real-time</p>
+  </div>
+</div>
+
+<section class="section">
+  <div class="filter-row">
+    <button class="f-chip active" onclick="filterStatus('',this)">All</button>
+    <button class="f-chip" onclick="filterStatus('Preparing',this)">🔥 Preparing</button>
+    <button class="f-chip" onclick="filterStatus('On the way',this)">🛵 On the way</button>
+    <button class="f-chip" onclick="filterStatus('Delivered',this)">✅ Delivered</button>
+    <button class="f-chip" onclick="filterStatus('Cancelled',this)">❌ Cancelled</button>
+  </div>
+  <div id="orders-list">
+    <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading orders...</div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('user');
+if (session) document.getElementById('nav-name').textContent = '👤 ' + session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+let allOrders = [];
+const icons = { Preparing:'🔥', 'On the way':'🛵', Delivered:'✅', Cancelled:'❌' };
+
+async function init() {
+  try {
+    allOrders = await apiFetch(`/orders/user/${session.id}`);
+    renderOrders(allOrders);
+  } catch(e) { toast(e.message,'err'); }
+}
+
+function renderOrders(list) {
+  const el = document.getElementById('orders-list');
+  if (!list.length) {
+    el.innerHTML = '<div class="loading" style="color:var(--muted)"><i class="fas fa-box-open"></i>No orders found</div>';
+    return;
+  }
+  el.innerHTML = list.map(o => {
+    const reviewHtml = o.review_id
+      ? `<div style="margin-top:10px;color:var(--muted)"><strong>Review:</strong> ${renderStars(o.rating)} (${o.rating}/5)<br>${o.review_text || 'No additional comments'}</div>`
+      : o.status === 'Delivered'
+        ? `<div style="margin-top:10px"><button class="btn-sm" onclick="openReviewModal(${o.order_id})">Leave a review</button></div>`
+        : '';
+    return `
+      <div class="order-card">
+        <div class="order-icon">${icons[o.status]||'📦'}</div>
+        <div class="order-info">
+          <h3>${o.restaurant_name}</h3>
+          <p style="margin-bottom:6px;font-size:0.9rem;color:var(--muted)"><strong>Items:</strong> ${o.items || 'N/A'}</p>
+          <div class="order-meta">
+            <i class="fas fa-map-pin" style="color:var(--orange)"></i> ${o.city}
+            ${o.delivery_boy ? ` &nbsp;|&nbsp; 🛵 ${o.delivery_boy}` : ''}
+            &nbsp;|&nbsp; Order #${o.order_id}
+          </div>
+          ${reviewHtml}
+        </div>
+        <div style="text-align:right">
+          <div class="order-amount">₹${o.total_amount}</div>
+          <div style="margin-top:6px">${badge(o.status)}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderStars(rating) {
+  if (!rating) return 'No rating';
+  return '★'.repeat(rating) + '☆'.repeat(5 - rating);
+}
+
+function openReviewModal(orderId) {
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.innerHTML = `
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Review Order #${orderId}</h2>
+        <button class="modal-close" onclick="this.closest('.overlay').remove()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom:16px">
+          <label><strong>Rating</strong></label>
+          <select id="review-rating" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px">
+            <option value="5">5 - Excellent</option>
+            <option value="4">4 - Good</option>
+            <option value="3">3 - Okay</option>
+            <option value="2">2 - Needs improvement</option>
+            <option value="1">1 - Poor</option>
+          </select>
+        </div>
+        <div style="margin-bottom:16px">
+          <label><strong>Review</strong></label>
+          <textarea id="review-text" rows="4" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px" placeholder="Share your experience..."></textarea>
+        </div>
+        <button class="btn" style="width:100%" onclick="submitReview(${orderId}, this.closest('.overlay'))">Submit Review</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+async function submitReview(orderId, overlay) {
+  const rating = parseInt(document.getElementById('review-rating').value, 10);
+  const review_text = document.getElementById('review-text').value.trim();
+  try {
+    await apiFetch(`/orders/${orderId}/review`, 'POST', { user_id: session.id, rating, review_text });
+    toast('Review submitted successfully');
+    overlay.remove();
+    init();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+function filterStatus(s, el) {
+  document.querySelectorAll('.f-chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  renderOrders(s ? allOrders.filter(o=>o.status===s) : allOrders);
+}
+
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('order_update', (e) => {
+  // Re-fetch orders so the user sees real-time status changes
+  init();
+});
+
+init();
+</script>
+</body>
+</html>

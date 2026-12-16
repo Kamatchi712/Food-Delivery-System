@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Order Food</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="user-dashboard.html" class="nav-link active">Restaurants</a>
+      <a href="user-orders.html" class="nav-link">My Orders</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;margin-left:auto">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+      <button class="cart-btn" onclick="toggleCart()">
+        <i class="fas fa-shopping-cart"></i>
+        <span class="cart-count" id="cart-count">0</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <h1>What are you <span class="hl">craving</span> today?</h1>
+  <p>Order from the best restaurants in your city</p>
+  <div class="search-bar">
+    <i class="fas fa-search"></i>
+    <input type="text" id="search-inp" placeholder="Search restaurants..." oninput="filterRestaurants()"/>
+  </div>
+  <div class="chip-row" style="margin-top:16px">
+    <button class="chip active" onclick="filterCity('',this)">🌍 All Cities</button>
+    <button class="chip" onclick="filterCity('Chennai',this)">Chennai</button>
+    <button class="chip" onclick="filterCity('Madurai',this)">Madurai</button>
+    <button class="chip" onclick="filterCity('Coimbatore',this)">Coimbatore</button>
+    <button class="chip" onclick="filterCity('Salem',this)">Salem</button>
+    <button class="chip" onclick="filterCity('Trichy',this)">Trichy</button>
+  </div>
+</section>
+
+<!-- STATS BAR -->
+<div class="stats-bar">
+  <div class="stat"><span id="s-rest">—</span><label>Restaurants</label></div>
+  <div class="stat"><span id="s-orders">—</span><label>Orders Today</label></div>
+  <div class="stat"><span id="s-users">—</span><label>Happy Users</label></div>
+  <div class="stat"><span id="s-del">—</span><label>Delivery Boys</label></div>
+</div>
+
+<!-- RESTAURANT GRID -->
+<section class="section">
+  <div style="display:flex;align-items:center;gap:14px;margin-bottom:22px">
+    <h2 style="font-family:var(--font-h);font-size:1.55rem;font-weight:800">Restaurants Near You</h2>
+    <span id="r-count" style="color:var(--muted);font-size:.88rem"></span>
+  </div>
+  <div class="grid-4" id="rest-grid">
+    <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading restaurants...</div>
+  </div>
+</section>
+
+<!-- MENU MODAL -->
+<div class="overlay" id="menu-modal" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="m-name">Restaurant</h2>
+        <span id="m-city" style="color:var(--muted);font-size:.82rem"><i class="fas fa-map-pin" style="color:var(--orange)"></i> City</span>
+      </div>
+      <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body" id="menu-body">
+      <div class="loading"><i class="fas fa-circle-notch fa-spin"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- CART SIDEBAR -->
+<div class="cart-overlay-bg" id="cart-bg" onclick="toggleCart()"></div>
+<aside class="cart-sidebar" id="cart-sidebar">
+  <div class="cart-head">
+    <h3>🛒 Your Cart</h3>
+    <button onclick="toggleCart()"><i class="fas fa-times"></i></button>
+  </div>
+  <div class="cart-items" id="cart-items">
+    <div class="empty-cart"><i class="fas fa-shopping-bag"></i><p>Cart is empty</p></div>
+  </div>
+  <div class="cart-foot" id="cart-foot" style="display:none">
+    <div class="cart-total"><span>Total</span><strong id="cart-total">₹0</strong></div>
+    <button class="btn-order" onclick="placeOrder()">Place Order 🚀</button>
+  </div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script src="../js/api.js"></script>
+<script>
+// ── AUTH ───────────────────────────────────────────────────────
+const session = requireAuth('user');
+if (session) document.getElementById('nav-name').textContent = '👤 ' + session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+// ── STATE ──────────────────────────────────────────────────────
+let allRestaurants = [];
+let cart = {};          // { item_id: { name, price, qty, restaurant_id } }
+let activeRestId = null;
+
+// ── LOAD DATA ──────────────────────────────────────────────────
+async function init() {
+  try {
+    const [rests, stats] = await Promise.all([
+      apiFetch('/restaurants-with-menu'),
+      apiFetch('/stats')
+    ]);
+    allRestaurants = rests;
+    renderRestaurants(rests);
+    document.getElementById('r-count').textContent = rests.length + ' restaurants';
+    document.getElementById('s-rest').textContent   = stats.totalRestaurants[0].c;
+    document.getElementById('s-orders').textContent = stats.totalOrders[0].c;
+    document.getElementById('s-users').textContent  = stats.totalUsers[0].c;
+    document.getElementById('s-del').textContent    = stats.totalDelivery[0].c;
+  } catch(e) {
+    toast(e.message,'err');
+    document.getElementById('rest-grid').innerHTML = `<p style="color:var(--muted);padding:40px">${e.message}</p>`;
+  }
+}
+
+const EMOJIS = ['🍔','🍕','🌮','🍜','🥗','🍛','🍱','🥙','🍝','🍣'];
+
+function renderRestaurants(list) {
+  const grid = document.getElementById('rest-grid');
+  if (!list.length) { grid.innerHTML = '<p style="color:var(--muted);padding:40px">No restaurants found</p>'; return; }
+  grid.innerHTML = list.map((r,i) => `
+    <div class="card">
+      <div class="card-thumb">${EMOJIS[i%10]}</div>
+      <div class="card-body">
+        <h3>${r.name}</h3>
+        <div class="card-city"><i class="fas fa-map-pin"></i> ${r.city}</div>
+        <div class="card-menu-preview">
+          ${r.menu_preview && r.menu_preview.length ?
+            r.menu_preview.map(it => `<span class='menu-preview-item'>${it.name} <span style='color:var(--muted)'>₹${it.price}</span></span>`).join('<span style="color:#ccc"> | </span>')
+            : '<span style="color:var(--muted)">No menu items</span>'}
+        </div>
+        <button class="btn-primary" onclick="openMenu(${r.restaurant_id},'${r.name}','${r.city}')">
+          View Menu
+        </button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── FILTERS ────────────────────────────────────────────────────
+let activeCity = '';
+function filterCity(city, el) {
+  activeCity = city;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  applyFilter();
+}
+function filterRestaurants() { applyFilter(); }
+function applyFilter() {
+  const q = document.getElementById('search-inp').value.toLowerCase();
+  const filtered = allRestaurants.filter(r =>
+    (!activeCity || r.city === activeCity) &&
+    (!q || r.name.toLowerCase().includes(q))
+  );
+  renderRestaurants(filtered);
+  document.getElementById('r-count').textContent = filtered.length + ' restaurants';
+}
+
+// ── MENU MODAL ─────────────────────────────────────────────────
+async function openMenu(id, name, city) {
+  activeRestId = id;
+  document.getElementById('m-name').textContent = name;
+  document.getElementById('m-city').innerHTML = `<i class="fas fa-map-pin" style="color:var(--orange)"></i> ${city}`;
+  document.getElementById('menu-body').innerHTML = '<div class="loading"><i class="fas fa-circle-notch fa-spin"></i></div>';
+  document.getElementById('menu-modal').style.display = 'flex';
+  try {
+    const items = await apiFetch(`/restaurants/${id}/menu`);
+    document.getElementById('menu-body').innerHTML = items.length
+      ? items.map(it => `
+          <div class="menu-item">
+            <div><div class="mi-name">${it.name}</div><div class="mi-price">₹${it.price}</div></div>
+            <button class="btn-add-item" onclick="addToCart(${it.item_id},'${it.name}',${it.price},${id})">+ Add</button>
+          </div>`).join('')
+      : '<p style="color:var(--muted)">No menu items yet</p>';
+  } catch(e) { toast(e.message,'err'); }
+}
+function closeModal() { document.getElementById('menu-modal').style.display='none'; }
+
+// ── CART ───────────────────────────────────────────────────────
+function addToCart(id, name, price, restId) {
+  // Warn if mixing restaurants
+  const existing = Object.values(cart);
+  if (existing.length && existing[0].restaurant_id !== restId) {
+    if (!confirm('Adding from a different restaurant will clear your cart. Continue?')) return;
+    cart = {};
+  }
+  if (cart[id]) { cart[id].qty++; }
+  else { cart[id] = { name, price, qty: 1, restaurant_id: restId }; }
+  renderCart();
+  toast(name + ' added to cart 🛒', 'ok');
+}
+
+function changeQty(id, delta) {
+  cart[id].qty += delta;
+  if (cart[id].qty <= 0) delete cart[id];
+  renderCart();
+}
+
+function renderCart() {
+  const items = document.getElementById('cart-items');
+  const foot  = document.getElementById('cart-foot');
+  const keys  = Object.keys(cart);
+  document.getElementById('cart-count').textContent = keys.reduce((a,k)=>a+cart[k].qty,0);
+  if (!keys.length) {
+    items.innerHTML = '<div class="empty-cart"><i class="fas fa-shopping-bag"></i><p>Cart is empty</p></div>';
+    foot.style.display = 'none';
+    return;
+  }
+  let total = 0;
+  items.innerHTML = keys.map(k => {
+    const it = cart[k]; total += it.price * it.qty;
+    return `<div class="cart-item">
+      <div class="ci-info"><div class="ci-name">${it.name}</div><div class="ci-price">₹${it.price}</div></div>
+      <div class="qty-box">
+        <button class="qty-btn" onclick="changeQty(${k},-1)">−</button>
+        <span>${it.qty}</span>
+        <button class="qty-btn" onclick="changeQty(${k},1)">+</button>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('cart-total').textContent = '₹' + total.toFixed(2);
+  foot.style.display = 'block';
+}
+
+function toggleCart() {
+  document.getElementById('cart-sidebar').classList.toggle('open');
+  document.getElementById('cart-bg').classList.toggle('open');
+}
+
+async function placeOrder() {
+  const keys = Object.keys(cart);
+  if (!keys.length) return toast('Cart is empty','err');
+
+  const rest_id = cart[keys[0]].restaurant_id;
+  const total   = keys.reduce((a,k) => a + cart[k].price * cart[k].qty, 0);
+  const items   = keys.map(k => ({
+    item_id: k,
+    name: cart[k].name,
+    price: cart[k].price,
+    qty: cart[k].qty
+  }));
+
+  // Show loading state
+  const orderBtn = document.querySelector('.btn-order');
+  const originalText = orderBtn.textContent;
+  orderBtn.textContent = 'Placing Order...';
+  orderBtn.disabled = true;
+
+  try {
+    const res = await apiFetch('/orders', {
+      method: 'POST',
+      body: JSON.stringify({ user_id: session.id, restaurant_id: rest_id, total_amount: total.toFixed(2), items })
+    });
+
+    cart = {}; renderCart(); toggleCart();
+
+    // Show success message with order details
+    toast(`🎉 Order #${res.order_id} placed successfully! Total: ₹${total.toFixed(2)}`, 'ok');
+
+    // Redirect to orders page after a short delay
+    setTimeout(() => {
+      location.href = 'user-orders.html';
+    }, 2000);
+
+  } catch(e) {
+    toast(e.message,'err');
+    orderBtn.textContent = originalText;
+    orderBtn.disabled = false;
+  }
+}
+
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('menu_update', () => {
+  init();
+});
+
+init();
+</script>
+</body>
+</html>

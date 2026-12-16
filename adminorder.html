@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Admin – Orders</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="admin-dashboard.html" class="nav-link">Dashboard</a>
+      <a href="admin-orders.html" class="nav-link active">Orders</a>
+      <a href="admin-users.html" class="nav-link">Users</a>
+      <a href="admin-delivery.html" class="nav-link">Delivery Boys</a>
+    </div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header"><div class="inner"><h1>📦 All Orders</h1><p>Manage and update order statuses</p></div></div>
+
+<section class="section">
+  <div style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap" id="filter-row">
+    <button class="f-chip chip active" onclick="filterStatus('',this)">All</button>
+    <button class="f-chip chip" onclick="filterStatus('Preparing',this)">🔥 Preparing</button>
+    <button class="f-chip chip" onclick="filterStatus('On the way',this)">🛵 On the way</button>
+    <button class="f-chip chip" onclick="filterStatus('Delivered',this)">✅ Delivered</button>
+    <button class="f-chip chip" onclick="filterStatus('Cancelled',this)">❌ Cancelled</button>
+  </div>
+  <div class="table-card">
+    <div class="table-card-head">
+      <h2>Orders</h2>
+      <span id="o-count" style="color:var(--muted);font-size:.85rem"></span>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>ID</th><th>Customer</th><th>Restaurant</th><th>City</th><th>Delivery Boy</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="orders-body"><tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted)"><i class="fas fa-circle-notch fa-spin"></i></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('admin');
+if(session) document.getElementById('nav-name').textContent='🛡️ '+session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+let allOrders=[];
+
+async function init(){
+  try{
+    allOrders = await apiFetch('/admin/orders');
+    render(allOrders);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function render(list){
+  document.getElementById('o-count').textContent = list.length+' orders';
+  document.getElementById('orders-body').innerHTML = list.map(o=>`
+    <tr>
+      <td>#${o.order_id}</td>
+      <td>${o.customer_name}<br><small style="color:var(--muted)">${o.items || ''}</small></td>
+      <td>${o.restaurant_name}</td>
+      <td>${o.city}</td>
+      <td>${o.delivery_boy||'<span style="color:var(--muted)">Not assigned</span>'}</td>
+      <td><strong>₹${o.total_amount}</strong></td>
+      <td>${badge(o.status)}</td>
+      <td>
+        <select class="sel" onchange="updateStatus(${o.order_id},this.value)">
+          ${['Preparing','On the way','Delivered','Cancelled'].map(s=>`<option value="${s}" ${s===o.status?'selected':''}>${s}</option>`).join('')}
+        </select>
+      </td>
+    </tr>`).join('');
+}
+
+async function updateStatus(id,status){
+  try{
+    await apiFetch(`/orders/${id}/status`,{method:'PATCH',body:JSON.stringify({status})});
+    toast('Status updated ✓','ok');
+    // update local
+    const o=allOrders.find(x=>x.order_id===id);
+    if(o) o.status=status;
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function filterStatus(s,el){
+  document.querySelectorAll('.f-chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  render(s ? allOrders.filter(o=>o.status===s) : allOrders);
+}
+
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('order_update', (e) => {
+  init();
+});
+
+init();
+</script>
+</body>
+</html>

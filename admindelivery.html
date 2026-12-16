@@ -1,0 +1,95 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Admin – Delivery Boys</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="admin-dashboard.html" class="nav-link">Dashboard</a>
+      <a href="admin-orders.html" class="nav-link">Orders</a>
+      <a href="admin-users.html" class="nav-link">Users</a>
+      <a href="admin-delivery.html" class="nav-link active">Delivery Boys</a>
+    </div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header"><div class="inner"><h1>🛵 Delivery Boys</h1><p>Manage delivery team availability</p></div></div>
+
+<section class="section">
+  <div class="dash-grid" id="del-stats" style="margin-bottom:24px"></div>
+
+  <div class="table-card">
+    <div class="table-card-head"><h2>Delivery Team</h2></div>
+    <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Status</th><th>Update</th></tr></thead>
+        <tbody id="del-body"><tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted)"><i class="fas fa-circle-notch fa-spin"></i></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('admin');
+if(session) document.getElementById('nav-name').textContent='🛡️ '+session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+let boys=[];
+async function init(){
+  try{
+    boys = await apiFetch('/delivery');
+    const avail = boys.filter(b=>b.status==='available').length;
+    document.getElementById('del-stats').innerHTML=`
+      <div class="dash-card"><div class="dash-icon">🛵</div><div class="dash-val">${boys.length}</div><div class="dash-lbl">Total Delivery Boys</div></div>
+      <div class="dash-card"><div class="dash-icon">✅</div><div class="dash-val">${avail}</div><div class="dash-lbl">Available</div></div>
+      <div class="dash-card"><div class="dash-icon">🔴</div><div class="dash-val">${boys.length-avail}</div><div class="dash-lbl">On Delivery</div></div>
+    `;
+    render();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function render(){
+  document.getElementById('del-body').innerHTML = boys.map(b=>`
+    <tr>
+      <td>#${b.delivery_id}</td>
+      <td><strong>${b.name}</strong></td>
+      <td>${b.email}</td>
+      <td>${b.phone}</td>
+      <td>${badge(b.status)}</td>
+      <td>
+        <select class="sel" onchange="toggleStatus(${b.delivery_id},this.value)">
+          <option value="available" ${b.status==='available'?'selected':''}>Available</option>
+          <option value="busy"      ${b.status==='busy'?'selected':''}>Busy</option>
+        </select>
+      </td>
+    </tr>`).join('');
+}
+
+async function toggleStatus(id,status){
+  try{
+    await apiFetch(`/delivery/${id}/status`,{method:'PATCH',body:JSON.stringify({status})});
+    const b=boys.find(x=>x.delivery_id===id);
+    if(b) b.status=status;
+    render();
+    toast('Status updated ✓','ok');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+init();
+</script>
+</body>
+</html>

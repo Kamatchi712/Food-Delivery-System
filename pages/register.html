@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Register</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-top">
+      <div class="brand">🍕 QuickBite</div>
+      <p>Create your account</p>
+    </div>
+
+    <div class="login-form-wrap">
+      <form class="login-form" onsubmit="doRegister(event)">
+        <div class="inp-group">
+          <label>Full Name</label>
+          <input class="inp" type="text" id="r-name" placeholder="Enter your name" required/>
+        </div>
+        <div class="inp-group">
+          <label>Email</label>
+          <input class="inp" type="email" id="r-email" placeholder="Enter your email" required/>
+        </div>
+        <div class="inp-group">
+          <label>Password</label>
+          <input class="inp" type="password" id="r-pass" placeholder="Enter password" required/>
+        </div>
+        <div id="register-msg"></div>
+        <button class="btn-submit" type="submit">Create Account →</button>
+      </form>
+
+      <div class="login-extra" style="margin-top:16px;">
+        Already have an account? <a href="../index.html">Sign in</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+async function doRegister(e) {
+  e.preventDefault();
+  const msgEl = document.getElementById('register-msg');
+  msgEl.innerHTML = '<div class="login-msg ok">✓ Registration coming soon!</div>';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Login</title>
+<link rel="stylesheet" href="css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<div class="login-page">
+  <div class="login-card">
+
+    <!-- TOP BRAND -->
+    <div class="login-top">
+      <div class="brand">🍕 QuickBite</div>
+      <p>Your favourite food, delivered fast</p>
+    </div>
+
+    <!-- ROLE TABS -->
+    <div class="role-tabs">
+      <button class="role-tab active" onclick="setRole('user',this)">
+        <i class="fas fa-user"></i>Customer
+      </button>
+      <button class="role-tab" onclick="setRole('admin',this)">
+        <i class="fas fa-shield-halved"></i>Admin
+      </button>
+      <button class="role-tab" onclick="setRole('delivery',this)">
+        <i class="fas fa-motorcycle"></i>Delivery
+      </button>
+      <button class="role-tab" onclick="setRole('owner',this)">
+        <i class="fas fa-store"></i>Owner
+      </button>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <div class="login-form-wrap">
+      <div id="role-hint" style="text-align:center;color:var(--muted);font-size:.82rem;margin-bottom:16px;">
+        Sign in as <strong id="role-label">Customer</strong>
+      </div>
+
+      <form class="login-form" onsubmit="doLogin(event)">
+        <div class="inp-group">
+          <label>Email</label>
+          <input class="inp" type="email" id="l-email" placeholder="Enter your email" required/>
+        </div>
+        <div class="inp-group">
+          <label>Password</label>
+          <input class="inp" type="password" id="l-pass" placeholder="Enter password" required/>
+        </div>
+        <div id="login-msg"></div>
+        <button class="btn-submit" type="submit">Sign In →</button>
+      </form>
+
+      <!-- Quick demo credentials -->
+      <div id="demo-creds" style="margin-top:18px;background:#fff8f3;border-radius:10px;padding:12px 16px;font-size:.8rem;color:var(--muted)">
+        <strong style="color:var(--orange);display:block;margin-bottom:6px;">🔑 Demo Credentials</strong>
+        <div id="demo-text"></div>
+      </div>
+
+      <div class="login-extra" style="margin-top:16px;">
+        New customer? <a href="pages/register.html">Create account</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+let currentRole = 'user';
+
+const demos = {
+  user:     'Email: arun1@gmail.com<br>Password: pass123',
+  admin:    'Email: admin@quickbite.com<br>Password: admin123',
+  delivery: 'Email: ravi@delivery.com<br>Password: del123',
+  owner:    'Email: a2b@shop.com<br>Password: shop123'
+};
+const labels = { user:'Customer', admin:'Admin', delivery:'Delivery Boy', owner:'Shop Owner' };
+const dashboards = {
+  user:     'pages/user-dashboard.html',
+  admin:    'pages/admin-dashboard.html',
+  delivery: 'pages/delivery-dashboard.html',
+  owner:    'ownerdashboard.html'
+};
+
+function setRole(role, el) {
+  currentRole = role;
+  document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('role-label').textContent = labels[role];
+  document.getElementById('demo-text').innerHTML = demos[role];
+  document.getElementById('login-msg').innerHTML = '';
+}
+
+// Init demo text
+document.getElementById('demo-text').innerHTML = demos['user'];
+
+async function doLogin(e) {
+  e.preventDefault();
+  const email    = document.getElementById('l-email').value.trim();
+  const password = document.getElementById('l-pass').value.trim();
+  const msgEl    = document.getElementById('login-msg');
+  msgEl.innerHTML = '';
+
+  try {
+    const data = await apiFetch('/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, role: currentRole })
+    });
+    saveSession(data);
+    msgEl.innerHTML = `<div class="login-msg ok">✓ Welcome, ${data.name}! Redirecting...</div>`;
+    setTimeout(() => location.href = dashboards[currentRole], 900);
+  } catch(err) {
+    msgEl.innerHTML = `<div class="login-msg err">✗ ${err.message}</div>`;
+  }
+}
+</script>
+</body>
+</html>

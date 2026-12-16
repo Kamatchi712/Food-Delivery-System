@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Delivery Dashboard</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <span class="nav-user" id="nav-name"></span>
+    <span style="margin-left:auto;color:var(--orange);font-weight:700">🚚 Delivery Dashboard</span>
+    <button class="btn-logout" onclick="logout()" style="margin-left:12px">Sign Out</button>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>🗺️ Delivery Tracking</h1>
+    <p>Manage your deliveries</p>
+  </div>
+</div>
+
+<div class="section">
+  <div class="table-card">
+    <div class="table-card-head">
+      <h2>📦 Your Deliveries</h2>
+      <span id="delivery-count" style="color:var(--muted);font-size:.85rem"></span>
+    </div>
+    <div id="deliveries-container">
+      <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading deliveries...</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('delivery');
+if (session) document.getElementById('nav-name').textContent = '🛵 ' + session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+async function loadDeliveries() {
+  try {
+    const deliveries = await apiFetch(`/orders/delivery/${session.id}`);
+    const container = document.getElementById('deliveries-container');
+    document.getElementById('delivery-count').textContent = deliveries.length + ' deliveries';
+
+    if (!deliveries.length) {
+      container.innerHTML = '<p style="text-align:center;padding:40px;color:var(--muted)">No orders assigned yet</p>';
+      return;
+    }
+
+    container.innerHTML = deliveries.map(d => {
+      let items = '';
+      try { items = d.items ? JSON.parse(d.items) : []; } catch (_) { items = d.items || ''; }
+      const itemHtml = Array.isArray(items)
+        ? `<tr><td><strong>Items</strong></td><td>${items.map(i => `${i.name} x${i.qty}`).join(', ')}</td></tr>`
+        : `<tr><td><strong>Items</strong></td><td>${items}</td></tr>`;
+
+      return `
+      <div class="table-card" style="margin-bottom:20px">
+        <div class="table-card-head">
+          <div>
+            <h3>Order #${d.order_id}</h3>
+            <p style="color:var(--muted);font-size:.85rem">₹${d.total_amount} • ${badge(d.status)}</p>
+          </div>
+          <div style="display:flex;gap:10px">
+            ${d.status === 'Preparing' ? `<button class="btn-sm" style="background:var(--blue)" onclick="updateStatus(${d.order_id}, 'On the way')">🚴 Start Delivery</button>` : ''}
+            ${d.status === 'On the way' ? `<button class="btn-sm" style="background:var(--green)" onclick="updateStatus(${d.order_id}, 'Delivered')">✅ Mark Delivered</button>` : ''}
+          </div>
+        </div>
+        <table class="tbl">
+          <tr><td><strong>Customer</strong></td><td>${d.customer_name}</td></tr>
+          <tr><td><strong>Restaurant</strong></td><td>${d.restaurant_name}</td></tr>
+          <tr><td><strong>Address</strong></td><td>${d.city || 'Address not available'}</td></tr>
+          <tr><td><strong>Total</strong></td><td>₹${d.total_amount}</td></tr>
+          ${itemHtml}
+        </table>
+      </div>
+    `}).join('');
+  } catch(e) { toast(e.message,'err'); }
+}
+
+async function updateStatus(orderId, status) {
+  try {
+    await apiFetch(`/orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+    toast(`Order status updated to ${status}`, 'ok');
+    loadDeliveries(); // Refresh the list
+  } catch(e) { toast(e.message,'err'); }
+}
+
+loadDeliveries();
+
+// ── REAL-TIME UPDATES ──────────────────────────────────────────
+const evtSource = new EventSource('http://localhost:3000/api/stream');
+evtSource.addEventListener('order_update', (e) => {
+  const data = JSON.parse(e.data);
+  // Refresh deliveries if this delivery boy was assigned or if it's a general update
+  if (data.delivery_id == session.id || !data.delivery_id) {
+    loadDeliveries();
+  }
+});

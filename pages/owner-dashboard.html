@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Owner Dashboard</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <span style="margin-left:auto;color:var(--orange);font-weight:700">👨‍🍳 Owner Dashboard</span>
+    <button class="btn-logout" onclick="logout()" style="margin-left:12px">Sign Out</button>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>🏪 Restaurant Dashboard</h1>
+    <p>Manage your restaurant</p>
+  </div>
+</div>
+
+<div class="section">
+  <p style="text-align:center;color:var(--muted);padding:60px">Welcome Restaurant Owner! Dashboard features coming soon...</p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('owner');
+function logout(){ clearSession(); location.href='../index.html'; }
+</script>
+</body>
+</html>

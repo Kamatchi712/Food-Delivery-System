@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Manage Menu</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<style>
+.menu-row{display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--border)}
+.menu-row:last-child{border:none}
+.menu-row .mi-name{font-weight:600}
+.menu-row .mi-price{color:var(--orange);font-weight:700;margin-top:2px}
+.add-form{background:#fff;border-radius:var(--r);box-shadow:var(--shadow);padding:24px;margin-bottom:28px}
+.add-form h2{font-family:var(--font-h);font-weight:800;margin-bottom:18px}
+.form-row{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:end}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <div class="nav-links">
+      <a href="ownerdashboard.html" class="nav-link">Dashboard</a>
+      <a href="ownermenu.html" class="nav-link active">Manage Menu</a>
+    </div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <span class="nav-user" id="nav-name"></span>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page-header"><div class="inner"><h1>🍽️ Manage Menu</h1><p id="rest-title">Your restaurant menu</p></div></div>
+
+<section class="section">
+  <!-- ADD ITEM FORM -->
+  <div class="add-form">
+    <h2>➕ Add New Item</h2>
+    <div class="form-row">
+      <div>
+        <label style="font-size:.8rem;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">Item Name</label>
+        <input class="inp" id="item-name" placeholder="e.g. Paneer Biryani"/>
+      </div>
+      <div>
+        <label style="font-size:.8rem;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">Price (₹)</label>
+        <input class="inp" type="number" id="item-price" placeholder="250" min="1"/>
+      </div>
+      <button class="btn-submit" style="margin:0;padding:11px 24px;width:auto" onclick="addItem()">Add Item</button>
+    </div>
+  </div>
+
+  <!-- MENU LIST -->
+  <div class="table-card">
+    <div class="table-card-head">
+      <h2>Current Menu</h2>
+      <span id="item-count" style="color:var(--muted);font-size:.85rem"></span>
+    </div>
+    <div style="padding:0 22px" id="menu-list">
+      <div class="loading"><i class="fas fa-circle-notch fa-spin"></i>Loading menu...</div>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('owner');
+if(session) document.getElementById('nav-name').textContent='🏪 '+session.name;
+function logout(){ clearSession(); location.href='../index.html'; }
+
+async function init(){
+  try{
+    const [rest, items] = await Promise.all([
+      apiFetch(`/restaurants/${session.id}`),
+      apiFetch(`/restaurants/${session.id}/menu`)
+    ]);
+    document.getElementById('rest-title').textContent = rest.name + ' · ' + rest.city;
+    renderMenu(items);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function renderMenu(items){
+  document.getElementById('item-count').textContent = items.length + ' items';
+  document.getElementById('menu-list').innerHTML = items.length
+    ? items.map(it=>`
+        <div class="menu-row">
+          <div>
+            <div class="mi-name">${it.name}</div>
+            <div class="mi-price">₹${it.price}</div>
+          </div>
+          <button class="btn-sm btn-red" onclick="deleteItem(${it.item_id})">
+            <i class="fas fa-trash"></i> Remove
+          </button>
+        </div>`).join('')
+    : '<p style="color:var(--muted);padding:30px 0;text-align:center">No menu items yet. Add your first item above!</p>';
+}
+
+async function addItem(){
+  const name  = document.getElementById('item-name').value.trim();
+  const price = document.getElementById('item-price').value;
+  if(!name||!price) return toast('Please fill in both fields','err');
+  try{
+    await apiFetch('/menu',{method:'POST',body:JSON.stringify({restaurant_id:session.id,name,price})});
+    document.getElementById('item-name').value='';
+    document.getElementById('item-price').value='';
+    toast(name+' added to menu ✓','ok');
+    init();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function deleteItem(id){
+  if(!confirm('Remove this item from menu?')) return;
+  try{
+    await apiFetch(`/menu/${id}`,{method:'DELETE'});
+    toast('Item removed','ok');
+    init();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+init();
+</script>
+</body>
+</html>

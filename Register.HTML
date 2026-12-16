@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Register</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card" style="max-width:460px">
+    <div class="login-top">
+      <div class="brand">🍕 QuickBite</div>
+      <p>Create your customer account</p>
+    </div>
+    <div class="login-form-wrap">
+      <form class="login-form" onsubmit="doRegister(event)">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="inp-group"><label>Full Name</label><input class="inp" id="r-name" placeholder="Your name" required/></div>
+          <div class="inp-group"><label>Phone</label><input class="inp" id="r-phone" placeholder="9XXXXXXXXX" required/></div>
+        </div>
+        <div class="inp-group"><label>Email</label><input class="inp" type="email" id="r-email" placeholder="email@example.com" required/></div>
+        <div class="inp-group"><label>Password</label><input class="inp" type="password" id="r-pass" placeholder="Min 6 characters" required/></div>
+        <div class="inp-group"><label>Address</label><input class="inp" id="r-addr" placeholder="Street / Area"/></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="inp-group"><label>City</label><input class="inp" id="r-city" placeholder="Chennai"/></div>
+          <div class="inp-group"><label>Pincode</label><input class="inp" id="r-pin" placeholder="600001"/></div>
+        </div>
+        <div id="reg-msg"></div>
+        <button class="btn-submit" type="submit">Create Account 🚀</button>
+      </form>
+      <div class="login-extra" style="margin-top:14px;">Already have an account? <a href="../index.html">Sign In</a></div>
+    </div>
+  </div>
+</div>
+<script src="../js/api.js"></script>
+<script>
+async function doRegister(e) {
+  e.preventDefault();
+  const msgEl = document.getElementById('reg-msg');
+  try {
+    await apiFetch('/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name:    document.getElementById('r-name').value,
+        email:   document.getElementById('r-email').value,
+        phone:   document.getElementById('r-phone').value,
+        password:document.getElementById('r-pass').value,
+        address: document.getElementById('r-addr').value,
+        city:    document.getElementById('r-city').value,
+        pincode: document.getElementById('r-pin').value
+      })
+    });
+    msgEl.innerHTML = '<div class="login-msg ok">✓ Account created! Redirecting to login...</div>';
+    setTimeout(() => location.href = '../index.html', 1200);
+  } catch(e) {
+    msgEl.innerHTML = `<div class="login-msg err">✗ ${e.message}</div>`;
+  }
+}
+</script>
+</body>
+</html>

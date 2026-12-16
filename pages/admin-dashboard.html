@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>QuickBite – Admin</title>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="logo">🍕 QuickBite</div>
+    <span style="margin-left:auto;color:var(--orange);font-weight:700">👨‍💼 Admin Dashboard</span>
+    <button class="btn-logout" onclick="logout()" style="margin-left:12px">Sign Out</button>
+  </div>
+</nav>
+
+<div class="page-header">
+  <div class="inner">
+    <h1>📊 Admin Dashboard</h1>
+    <p>Manage your food delivery platform</p>
+  </div>
+</div>
+
+<div class="section">
+  <div class="dash-grid" id="stats-grid">
+    <div class="dash-card"><div class="dash-icon">👥</div><div class="dash-val" id="total-users">0</div><div class="dash-lbl">Total Users</div></div>
+    <div class="dash-card"><div class="dash-icon">🍽️</div><div class="dash-val" id="total-rest">0</div><div class="dash-lbl">Restaurants</div></div>
+    <div class="dash-card"><div class="dash-icon">📦</div><div class="dash-val" id="total-orders">0</div><div class="dash-lbl">Total Orders</div></div>
+    <div class="dash-card"><div class="dash-icon">🚚</div><div class="dash-val" id="total-delivery">0</div><div class="dash-lbl">Delivery Boys</div></div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-head">
+      <h2>📋 All Orders</h2>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr><th>Order ID</th><th>User</th><th>Restaurant</th><th>Amount</th><th>Status</th><th>Action</th></tr>
+      </thead>
+      <tbody id="orders-tbody">
+        <tr><td colspan="6" style="text-align:center;padding:40px">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../js/api.js"></script>
+<script>
+const session = requireAuth('admin');
+function logout(){ clearSession(); location.href='../index.html'; }
+
+async function loadDashboard() {
+  try {
+    const data = await apiFetch('/admin/dashboard');
+    document.getElementById('total-users').textContent = data.totalUsers;
+    document.getElementById('total-rest').textContent = data.totalRestaurants;
+    document.getElementById('total-orders').textContent = data.totalOrders;
+    document.getElementById('total-delivery').textContent = data.totalDelivery;
+  } catch(e) { toast(e.message,'err'); }
+}
+
+async function loadOrders() {
+  try {
+    const orders = await apiFetch('/admin/orders');
+    const tbody = document.getElementById('orders-tbody');
+    tbody.innerHTML = orders.length
+      ? orders.map(o => `
+          <tr>
+            <td>#${o.order_id}</td>
+            <td>${o.user_name}</td>
+            <td>${o.restaurant_name}</td>
+            <td>₹${o.total_price}</td>
+            <td>${badge(o.status)}</td>
+            <td>${statusSelect(o.order_id, o.status)}</td>
+          </tr>`).join('')
+      : '<tr><td colspan="6" style="text-align:center;padding:20px">No orders</td></tr>';
+  } catch(e) { toast(e.message,'err'); }
+}
+
+loadDashboard();
+loadOrders();
+</script>
+</body>
+</html>
